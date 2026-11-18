@@ -13,13 +13,39 @@ release history over time.
 
 ## Simple Export v0.8.2 (Unreleased)
 
-This release adds a "Create Instance Collection" tool for grouping objects
-for instancing, fixes an export-preset regression on Blender 4.2–4.4, adds
-Blender 5.2 export preset support, restructures the test suite, and
-hardens the pre-export transform-baking pipeline against mesh corruption.
+This release adds support for Blender 5.3, a "Create Instance Collection" tool
+for grouping objects for instancing, and Blender 5.2 export preset support. It
+also fixes an export-preset regression on Blender 4.2–4.4, restructures the test
+suite, and hardens the pre-export transform-baking pipeline against mesh
+corruption.
 
 ### Features & Improvements
 
+- **Blender 5.3 support**: new `blender_5_3` export preset folder. Blender 5.3
+  renamed three glTF exporter options (`export_image_add_webp` →
+  `export_image_add_compressed_images`, `export_image_webp_fallback` →
+  `export_compressed_images_fallback`, now covering WebP and KTX2;
+  `at_collection_center` → `collection_center_mode`). The 5.2 glTF presets used
+  the old names, so on 5.3 Blender's own preset menu in File › Export stopped at
+  the first unknown option and skipped every setting after it. The 5.3 presets
+  use the new names and set the new options (`export_pointclouds`, KTX2) to
+  Blender's defaults. The full test suite passes on Blender 4.5, 5.0, 5.1, 5.2
+  and 5.3.
+- **Built-in export presets stay up to date.** The files of the built-in
+  export presets (`Unity-fbx`, `Godot-gltf`, `Lowpoly-fbx`, …) were written
+  once and never updated, so existing installs kept old values, and a preset
+  folder that Blender copies from an older version kept options the new
+  version doesn't have. They are now rewritten on startup whenever they differ
+  from the add-on's data. Presets with other names (the user's own) are never
+  touched; changes to a built-in preset need to be saved under another name.
+- [#311](https://github.com/Weisl/simple_export/issues/311): The
+  `Lowpoly-fbx` and `Highpoly-fbx` presets no longer embed Blender's tangent
+  space (`use_tspace: False`, like the Unity and Unreal presets). Bakers and
+  engines compute MikkTSpace tangents themselves, and the embedded tangents
+  could produce incorrect baked normal maps, especially for high-poly meshes
+  with ngons, where Blender can't compute a valid tangent space. Collections
+  that already use these presets show as **Modified** until the preset is
+  applied again.
 - [#309](https://github.com/Weisl/simple_export/issues/309): **Create
   Instance Collection** — new operator (also available from the 3D viewport
   object context menu) that groups the current selection into a new
@@ -108,8 +134,9 @@ hardens the pre-export transform-baking pipeline against mesh corruption.
   entry if any has none.
 - [#317](https://github.com/Weisl/simple_export/issues/317): New default USD
   export presets (`Default-usd`, `Default-animation-usd`) for every
-  supported Blender version (4.2, 4.5, 5.0, 5.1, 5.2). Only the 5.2 values
-  were checked against a running Blender so far.
+  supported Blender version (4.2, 4.5, 5.0, 5.1, 5.2, 5.3). The presets for
+  4.5, 5.0 and 5.1 were checked against those Blender versions; 4.2 was checked
+  against the 4.5 exporter.
 - [#323](https://github.com/Weisl/simple_export/issues/323): Preset
   categories renamed (`Poly` → `Bake`, `UE` → `Unreal`, `User` → `Custom`)
   and a new **Basic** category with plain, engine-agnostic presets:
@@ -124,6 +151,20 @@ hardens the pre-export transform-baking pipeline against mesh corruption.
 
 ### Bug Fixes
 
+- **Blender 5.3: glTF exports of collections that contain collection
+  instances** no longer lose the instanced objects. From 5.3 the glTF exporter
+  checks every object inside an instance on its own, including whether it is
+  in the exported collection, which instanced objects never are, so only the
+  instancer empty was exported. Simple Export now skips only that check for
+  objects inside an instance. On 5.3, Blender's **Renderable Objects** option
+  also leaves out render-hidden objects inside instances, so **Skip
+  Render-Hidden Objects** is no longer needed there (it still works).
+- [#317](https://github.com/Weisl/simple_export/issues/317): The default USD
+  presets for Blender 4.2–5.1 set options those versions don't have
+  (`incremental_frames`, `accessibility_label`, `accessibility_description`).
+  `incremental_frames` came early in the file, so Blender's own preset menu
+  skipped almost every USD setting. These options are removed from the presets
+  of the versions that lack them.
 - [#318](https://github.com/Weisl/simple_export/issues/318): Export collections
   that keep their geometry in **sub-collections** (only a
   root empty, or nothing, linked directly) are now handled correctly
@@ -214,6 +255,12 @@ hardens the pre-export transform-baking pipeline against mesh corruption.
 
 ### Internal
 
+- New test: every key of the export presets for the running Blender version
+  must exist on that version's export operator, with a valid enum value. Run
+  the suite on each supported Blender version to cover every preset folder.
+- The update-check tests no longer fail headless (online access is off in
+  background mode) or race with a fetch thread that finishes early.
+- The built zip no longer contains the developer notes in `docs/`.
 - Restructured the test suite — Blender-dependent tests moved into
   `tests/blender/`, the magic-mock-based `bpy` stub was removed, and a
   dedicated preset-application test module was added.
@@ -250,8 +297,3 @@ hardens the pre-export transform-baking pipeline against mesh corruption.
   including why baking the scale on the Blender export side
   (`bake_space_transform`) was tried and rejected (it drops all but one
   Action from the export).
-- [#311](https://github.com/Weisl/simple_export/issues/311): `Lowpoly-fbx`
-  and `Highpoly-fbx` still embed Blender-calculated tangent space
-  (`use_tspace: True`), which can produce incorrect baked normal maps when
-  the high-poly source has ngons. Not yet fixed.
-

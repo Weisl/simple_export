@@ -38,6 +38,8 @@ paths_exclude_pattern = [
     "/venv/",
     "/.github/",
     "/.claude/",
+    "/docs/",
+    "/*.pur",
 
     "/CHANGELOG.md",
 ]
