@@ -338,6 +338,36 @@ class TestExportCreatesFile(_ExportTestBase):
         self.assertEqual(result, {"FINISHED"}, f"GLB export did not FINISH: {result}")
         self._assert_file_created(out_path)
 
+    def test_glb_export_keeps_collection_instance_content(self):
+        """Blender 5.3's glTF collection export drops instanced content; the addon must keep it."""
+        import json
+        import struct
+
+        source = bpy.data.collections.new("ExportPipeline_InstanceSource")
+        inner = bpy.data.objects.new("InstancedMesh", _make_quad_mesh("InstancedMesh"))
+        source.objects.link(inner)
+        instancer = bpy.data.objects.new("Instancer", None)
+        instancer.instance_type = 'COLLECTION'
+        instancer.instance_collection = source
+        self.col.objects.link(instancer)
+        try:
+            exporter = self._add_exporter("IO_FH_gltf2")
+            out_path = os.path.join(self.tmpdir, "SM_Instances.glb")
+            exporter.export_properties.filepath = out_path
+            exporter.export_properties.export_format = "GLB"
+
+            self.assertEqual(self._run_export(), {"FINISHED"})
+            with open(out_path, "rb") as f:
+                f.read(12)
+                length, _ = struct.unpack("<II", f.read(8))
+                names = {n.get("name") for n in json.loads(f.read(length)).get("nodes", [])}
+            self.assertIn("Instancer", names)
+            self.assertIn("InstancedMesh", names)
+        finally:
+            _remove_object(instancer)
+            _remove_object(inner)
+            bpy.data.collections.remove(source)
+
     def test_ply_export_creates_file(self):
         self._export_format("IO_FH_ply", "SM_ExportTest.ply")
 

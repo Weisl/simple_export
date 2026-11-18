@@ -32,7 +32,7 @@ import threading
 import unittest
 from unittest import mock
 
-import bpy  # noqa: F401  (kept for consistency with the other headless suites)
+import bpy
 
 # ---------------------------------------------------------------------------
 # Bootstrap
@@ -142,7 +142,34 @@ class TestParseVersion(unittest.TestCase):
 # start_version_check() / stop_version_check() wiring
 # ---------------------------------------------------------------------------
 
+class _OnlineApp:
+    """bpy.app stand-in that reports online access as allowed; every other attribute comes from bpy.app."""
+
+    def __init__(self, app, online):
+        self._app = app
+        self.online_access = online
+
+    def __getattr__(self, name):
+        return getattr(self._app, name)
+
+
 class TestStartStopVersionCheck(_VersionCheckTestBase):
+    """start_version_check() only runs with online access; headless Blender always has it off, so fake it."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(bpy, "app", _OnlineApp(bpy.app, online=True))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_no_thread_without_online_access(self):
+        bpy.app.online_access = False
+        threads_before = set(threading.enumerate())
+        with mock.patch("urllib.request.urlopen") as urlopen:
+            vc.start_version_check()
+        self.assertEqual(set(threading.enumerate()) - threads_before, set())
+        urlopen.assert_not_called()
+
     def test_stop_prevents_write_from_thread_blocked_in_flight(self):
         """A fetch already inside urlopen() must not write after stop_version_check()."""
         reached_urlopen = threading.Event()
@@ -179,11 +206,19 @@ class TestStartStopVersionCheck(_VersionCheckTestBase):
 
     def test_start_version_check_updates_globals_when_never_stopped(self):
         """Regression guard: without a stop signal, the thread must still report an update."""
-        with mock.patch("urllib.request.urlopen", return_value=_FakeResponse(_payload("v999.0.0"))):
-            threads_before = set(threading.enumerate())
+        started = []
+
+        class _RecordingThread(threading.Thread):
+            def start(self):
+                started.append(self)
+                super().start()
+
+        # Record the thread at creation: the mocked fetch can finish before threading.enumerate() would see it.
+        with mock.patch("urllib.request.urlopen", return_value=_FakeResponse(_payload("v999.0.0"))), \
+                mock.patch.object(vc.threading, "Thread", _RecordingThread):
             vc.start_version_check()
-            worker = (set(threading.enumerate()) - threads_before).pop()
-            worker.join(timeout=5)
+            self.assertEqual(len(started), 1, "start_version_check() must launch exactly one thread")
+            started[0].join(timeout=5)
 
         self.assertTrue(vc.update_available)
         self.assertEqual(vc.latest_version_str, "999.0.0")

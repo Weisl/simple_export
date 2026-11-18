@@ -1,21 +1,26 @@
 """
-Headless Blender tests for skip_render_hidden_objects in functions/gltf_instance_filter.py.
+Headless Blender tests for functions/gltf_instance_filter.py.
 
 Run with:
     blender --background --factory-startup --python tests/blender/test_gltf_instance_filter.py
 
-Blender's glTF exporter applies Renderable Objects only to objects the scene holds directly; objects that come in
-through a collection instance inherit the instancer's result. The Skip Render-Hidden Objects pre-export operation
-makes hidden-for-render objects drop out, also inside an instance (colliders, boolean cutters).
+skip_render_hidden_objects: before Blender 5.3 the glTF exporter applies Renderable Objects only to objects the
+scene holds directly; objects that come in through a collection instance inherit the instancer's result. The Skip
+Render-Hidden Objects pre-export operation makes hidden-for-render objects drop out, also inside an instance.
+
+keep_instanced_collection_content: from Blender 5.3 the exporter checks objects inside an instance one by one,
+including "is the object in the exported collection", which they never are, so a collection export drops all
+instanced content. The addon wraps every export in this context to keep it.
 
 Covers:
   TestSkipRenderHiddenObjects
-    - without the filter, a hide_render mesh inside an instance is exported, even with Renderable Objects on
-      (the Blender behaviour it works around)
-    - with the filter, it is dropped and the renderable mesh stays, with Renderable Objects on or off
-    - the exporter's filter method is restored afterwards, also when the export raises
+    - Blender's own behaviour per version (canaries that fail when Blender changes it again)
+    - instanced content is exported with the addon's wrapper, on every version
+    - with the filter, a hide_render mesh inside an instance is dropped and the renderable mesh stays
+    - both patched exporter methods are restored afterwards, also when the export raises
 """
 
+import contextlib
 import json
 import os
 import shutil
@@ -36,8 +41,10 @@ if _ADDON_ROOT not in sys.path:
     sys.path.insert(0, _ADDON_ROOT)
 
 from simple_export.functions.gltf_instance_filter import (  # noqa: E402
-    skip_render_hidden_objects, _gltf_tree_class,
+    keep_instanced_collection_content, skip_render_hidden_objects, _gltf_tree_class,
 )
+
+_BLENDER_5_3 = bpy.app.version >= (5, 3, 0)
 
 
 def _glb_node_names(path):
@@ -78,20 +85,42 @@ class TestSkipRenderHiddenObjects(unittest.TestCase):
         bpy.data.collections.remove(self.source)
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
-    def _export(self, name, use_renderable, filtered):
+    def _export(self, name, use_renderable, filtered=False, keep_instances=True):
+        """Export the collection like the addon does: wrapped in keep_instanced_collection_content."""
         path = os.path.join(self.tmpdir, name + ".glb")
         kwargs = dict(filepath=path, export_format='GLB', collection=self.export_col.name,
                       use_renderable=use_renderable)
-        if filtered:
-            with skip_render_hidden_objects():
-                bpy.ops.export_scene.gltf(**kwargs)
-        else:
+        with contextlib.ExitStack() as stack:
+            if keep_instances:
+                stack.enter_context(keep_instanced_collection_content())
+            if filtered:
+                stack.enter_context(skip_render_hidden_objects())
             bpy.ops.export_scene.gltf(**kwargs)
         return _glb_node_names(path)
 
-    def test_blender_exports_hidden_instanced_objects(self):
-        names = self._export("plain", use_renderable=True, filtered=False)
-        self.assertIn("UBX_gate_flap", names, "Blender behaviour changed: the workaround may no longer be needed")
+    def test_blender_collection_export_and_instances(self):
+        """Canary for Blender's own behaviour: 5.3 drops instanced content from collection exports."""
+        names = self._export("raw", use_renderable=False, keep_instances=False)
+        if _BLENDER_5_3:
+            self.assertNotIn("gate_body", names,
+                             "Blender behaviour changed: keep_instanced_collection_content may no longer be needed")
+        else:
+            self.assertIn("gate_body", names)
+
+    def test_instanced_content_is_exported(self):
+        names = self._export("kept", use_renderable=False)
+        self.assertIn("gate_instance", names)
+        self.assertIn("gate_body", names)
+        self.assertIn("UBX_gate_flap", names)
+
+    def test_blender_renderable_inside_instances(self):
+        """Canary: before 5.3, Renderable Objects ignores hide_render inside an instance; 5.3 applies it."""
+        names = self._export("plain", use_renderable=True)
+        self.assertIn("gate_body", names)
+        if _BLENDER_5_3:
+            self.assertNotIn("UBX_gate_flap", names)
+        else:
+            self.assertIn("UBX_gate_flap", names, "Blender behaviour changed: the workaround may no longer be needed")
 
     def test_filter_drops_hidden_instanced_objects(self):
         names = self._export("filtered", use_renderable=True, filtered=True)
@@ -103,14 +132,25 @@ class TestSkipRenderHiddenObjects(unittest.TestCase):
         self.assertNotIn("UBX_gate_flap", names)
         self.assertIn("gate_body", names)
 
-    def test_original_method_restored(self):
+    def test_active_collection_setting_does_not_drop_instanced_content(self):
+        bpy.context.view_layer.active_layer_collection = bpy.context.view_layer.layer_collection
+        path = os.path.join(self.tmpdir, "active.glb")
+        with keep_instanced_collection_content():
+            bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', collection=self.export_col.name,
+                                      use_active_collection=True)
+        self.assertIn("gate_body", _glb_node_names(path))
+
+    def test_original_methods_restored(self):
         tree_class = _gltf_tree_class()
-        original = tree_class.node_filter_not_inheritable_is_kept
+        originals = (tree_class.node_filter_not_inheritable_is_kept, tree_class.node_filter_inheritable_is_kept)
         with self.assertRaises(RuntimeError):
-            with skip_render_hidden_objects():
-                self.assertIsNot(tree_class.node_filter_not_inheritable_is_kept, original)
+            with keep_instanced_collection_content(), skip_render_hidden_objects():
+                self.assertIsNot(tree_class.node_filter_not_inheritable_is_kept, originals[0])
+                if _BLENDER_5_3:
+                    self.assertIsNot(tree_class.node_filter_inheritable_is_kept, originals[1])
                 raise RuntimeError("export failed")
-        self.assertIs(tree_class.node_filter_not_inheritable_is_kept, original)
+        self.assertIs(tree_class.node_filter_not_inheritable_is_kept, originals[0])
+        self.assertIs(tree_class.node_filter_inheritable_is_kept, originals[1])
 
 
 if __name__ == "__main__":

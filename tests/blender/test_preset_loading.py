@@ -139,9 +139,19 @@ class TestVersionRouting(unittest.TestCase):
     def test_5_2_routes_to_5_2_gltf(self):
         self.assertEqual(self._route((5, 2, 0), "gltf"), ".blender_5_2.preset_data_gltf")
 
-    # -- Future Blender 5.x falls through to latest known (5.2) --
-    def test_5_9_routes_to_5_2_gltf(self):
-        self.assertEqual(self._route((5, 9, 0), "gltf"), ".blender_5_2.preset_data_gltf")
+    # -- Blender 5.3 --
+    def test_5_3_routes_to_5_3_fbx(self):
+        self.assertEqual(self._route((5, 3, 0)), ".blender_5_3.preset_data_fbx")
+
+    def test_5_3_routes_to_5_3_gltf(self):
+        self.assertEqual(self._route((5, 3, 0), "gltf"), ".blender_5_3.preset_data_gltf")
+
+    def test_5_3_routes_to_5_3_usd(self):
+        self.assertEqual(self._route((5, 3, 0), "usd"), ".blender_5_3.preset_data_usd")
+
+    # -- Future Blender 5.x falls through to latest known (5.3) --
+    def test_5_9_routes_to_5_3_gltf(self):
+        self.assertEqual(self._route((5, 9, 0), "gltf"), ".blender_5_3.preset_data_gltf")
 
     # -- USD routes the same way as fbx/gltf --
     def test_4_2_routes_to_4_2_usd(self):
@@ -195,8 +205,14 @@ class TestPresetModuleImports(unittest.TestCase):
     def test_blender_5_2_fbx_importable(self):
         self._load("simple_export.presets_export.blender_5_2.preset_data_fbx", "presets_fbx")
 
+    def test_blender_5_3_fbx_importable(self):
+        self._load("simple_export.presets_export.blender_5_3.preset_data_fbx", "presets_fbx")
+
     def test_blender_5_2_gltf_importable(self):
         self._load("simple_export.presets_export.blender_5_2.preset_data_gltf", "presets_gltf")
+
+    def test_blender_5_3_gltf_importable(self):
+        self._load("simple_export.presets_export.blender_5_3.preset_data_gltf", "presets_gltf")
 
     def test_blender_4_2_usd_importable(self):
         self._load("simple_export.presets_export.blender_4_2.preset_data_usd", "presets_usd")
@@ -212,6 +228,9 @@ class TestPresetModuleImports(unittest.TestCase):
 
     def test_blender_5_2_usd_importable(self):
         self._load("simple_export.presets_export.blender_5_2.preset_data_usd", "presets_usd")
+
+    def test_blender_5_3_usd_importable(self):
+        self._load("simple_export.presets_export.blender_5_3.preset_data_usd", "presets_usd")
 
 
 # ---------------------------------------------------------------------------
@@ -329,8 +348,14 @@ class TestPresetDataCompleteness(unittest.TestCase):
     def test_blender_5_2_fbx_complete(self):
         self._assert_fbx_presets_valid(self._fbx_data("blender_5_2"), "blender_5_2")
 
+    def test_blender_5_3_fbx_complete(self):
+        self._assert_fbx_presets_valid(self._fbx_data("blender_5_3"), "blender_5_3")
+
     def test_blender_5_2_gltf_complete(self):
         self._assert_gltf_presets_valid(self._gltf_data("blender_5_2"), "blender_5_2")
+
+    def test_blender_5_3_gltf_complete(self):
+        self._assert_gltf_presets_valid(self._gltf_data("blender_5_3"), "blender_5_3")
 
     def test_blender_4_2_usd_complete(self):
         self._assert_usd_presets_valid(self._usd_data("blender_4_2"), "blender_4_2")
@@ -346,6 +371,9 @@ class TestPresetDataCompleteness(unittest.TestCase):
 
     def test_blender_5_2_usd_complete(self):
         self._assert_usd_presets_valid(self._usd_data("blender_5_2"), "blender_5_2")
+
+    def test_blender_5_3_usd_complete(self):
+        self._assert_usd_presets_valid(self._usd_data("blender_5_3"), "blender_5_3")
 
 
 # ---------------------------------------------------------------------------
@@ -429,11 +457,20 @@ class TestGeneratedPresetFiles(unittest.TestCase):
     def test_blender_5_2_ue_fbx_valid(self):
         self._test_fbx_preset("blender_5_2", "UE-fbx")
 
+    def test_blender_5_3_ue_fbx_valid(self):
+        self._test_fbx_preset("blender_5_3", "UE-fbx")
+
     def test_blender_5_2_lowpoly_fbx_valid(self):
         self._test_fbx_preset("blender_5_2", "Lowpoly-fbx")
 
+    def test_blender_5_3_lowpoly_fbx_valid(self):
+        self._test_fbx_preset("blender_5_3", "Lowpoly-fbx")
+
     def test_blender_5_2_highpoly_fbx_valid(self):
         self._test_fbx_preset("blender_5_2", "Highpoly-fbx")
+
+    def test_blender_5_3_highpoly_fbx_valid(self):
+        self._test_fbx_preset("blender_5_3", "Highpoly-fbx")
 
     def _test_usd_preset(self, version_folder, preset_name):
         mod = importlib.import_module(
@@ -452,8 +489,14 @@ class TestGeneratedPresetFiles(unittest.TestCase):
     def test_blender_5_2_default_usd_valid(self):
         self._test_usd_preset("blender_5_2", "Default-usd")
 
+    def test_blender_5_3_default_usd_valid(self):
+        self._test_usd_preset("blender_5_3", "Default-usd")
+
     def test_blender_5_2_default_animation_usd_valid(self):
         self._test_usd_preset("blender_5_2", "Default-animation-usd")
+
+    def test_blender_5_3_default_animation_usd_valid(self):
+        self._test_usd_preset("blender_5_3", "Default-animation-usd")
 
     # -- GLTF --
     def test_blender_4_2_godot_gltf_valid(self):
@@ -470,6 +513,9 @@ class TestGeneratedPresetFiles(unittest.TestCase):
 
     def test_blender_5_2_godot_gltf_valid(self):
         self._test_gltf_preset("blender_5_2", "Godot-gltf")
+
+    def test_blender_5_3_godot_gltf_valid(self):
+        self._test_gltf_preset("blender_5_3", "Godot-gltf")
 
     def test_set_values_are_valid_python_literals(self):
         """object_types (a set) must round-trip through the generated file."""
@@ -557,36 +603,47 @@ class TestInitializePresets(unittest.TestCase):
         fbx, gltf, usd, abc = self._run_initialize((5, 2, 0))
         self._assert_preset_files(fbx, gltf, usd, abc, "Blender 5.2")
 
-    def test_existing_files_are_not_overwritten(self):
-        """Preset files that already exist must not be re-written."""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            fbx_dir = os.path.join(tmpdir, "export_scene.fbx")
-            gltf_dir = os.path.join(tmpdir, "export_scene.gltf")
-            usd_dir = os.path.join(tmpdir, "wm.usd_export")
-            abc_dir = os.path.join(tmpdir, "wm.alembic_export")
-            os.makedirs(fbx_dir)
-            os.makedirs(gltf_dir)
-            os.makedirs(usd_dir)
-            os.makedirs(abc_dir)
+    def test_blender_5_3_creates_all_preset_files(self):
+        fbx, gltf, usd, abc = self._run_initialize((5, 3, 0))
+        self._assert_preset_files(fbx, gltf, usd, abc, "Blender 5.3")
 
-            # Pre-populate UE-fbx.py with sentinel content
-            sentinel = "# sentinel\n"
-            ue_path = os.path.join(fbx_dir, "UE-fbx.py")
-            with open(ue_path, "w") as fh:
-                fh.write(sentinel)
+    def test_builtin_files_are_refreshed_and_user_files_kept(self):
+        """Built-in preset files that differ from the addon's data are rewritten; user presets are left alone."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dirs = {name: os.path.join(tmpdir, name) for name in
+                    ("export_scene.fbx", "export_scene.gltf", "wm.usd_export", "wm.alembic_export")}
+            for folder in dirs.values():
+                os.makedirs(folder)
+            fbx_dir, gltf_dir = dirs["export_scene.fbx"], dirs["export_scene.gltf"]
+
+            # An outdated built-in (e.g. copied from an older Blender) and a user's own preset
+            stale = "import bpy\n\nop = bpy.context.active_operator\n\nop.at_collection_center = False\n"
+            builtin_path = os.path.join(gltf_dir, "Godot-gltf.py")
+            user_path = os.path.join(fbx_dir, "My-own-fbx.py")
+            for path, text in ((builtin_path, stale), (user_path, "# user preset\n")):
+                with open(path, "w") as fh:
+                    fh.write(text)
 
             with (
                 patch.object(_pe, "get_fbx_presets_folder", return_value=fbx_dir),
                 patch.object(_pe, "get_gltf_presets_folder", return_value=gltf_dir),
-                patch.object(_pe, "get_usd_presets_folder", return_value=usd_dir),
-                patch.object(_pe, "get_abc_presets_folder", return_value=abc_dir),
-                patch.object(_pe, "get_blender_version", return_value=(5, 1, 0)),
+                patch.object(_pe, "get_usd_presets_folder", return_value=dirs["wm.usd_export"]),
+                patch.object(_pe, "get_abc_presets_folder", return_value=dirs["wm.alembic_export"]),
+                patch.object(_pe, "get_blender_version", return_value=(5, 3, 0)),
             ):
                 _pe.initialize_presets()
+                ue_path = os.path.join(fbx_dir, "UE-fbx.py")
+                mtime = os.path.getmtime(ue_path)
+                os.utime(ue_path, (mtime - 100, mtime - 100))
+                _pe.initialize_presets()  # second run: nothing differs, nothing is rewritten
 
-            with open(ue_path) as fh:
-                content = fh.read()
-            self.assertEqual(content, sentinel, "Existing preset file was overwritten")
+            with open(builtin_path) as fh:
+                refreshed = fh.read()
+            self.assertNotIn("at_collection_center", refreshed)
+            self.assertIn("op.collection_center_mode = 'WORLD_ORIGIN'", refreshed)
+            with open(user_path) as fh:
+                self.assertEqual(fh.read(), "# user preset\n", "A user preset was overwritten")
+            self.assertEqual(os.path.getmtime(ue_path), mtime - 100, "An unchanged built-in file was rewritten")
 
     def test_generated_files_are_valid_python(self):
         """All files written by initialize_presets must be parseable Python."""
@@ -791,7 +848,7 @@ class TestVersionSpecificPresetValues(unittest.TestCase):
     preset module AND add assertions here.
     """
 
-    _VERSION_FOLDERS = ["blender_4_2", "blender_4_5", "blender_5_0", "blender_5_1", "blender_5_2"]
+    _VERSION_FOLDERS = ["blender_4_2", "blender_4_5", "blender_5_0", "blender_5_1", "blender_5_2", "blender_5_3"]
 
     def _load_fbx(self, version_folder):
         mod = importlib.import_module(
@@ -823,6 +880,30 @@ class TestVersionSpecificPresetValues(unittest.TestCase):
         preset_5_2 = self._load_gltf("blender_5_2")["Godot-gltf"]
         self.assertEqual(preset_5_2["export_meshopt_compression_enable"], False)
         self.assertEqual(preset_5_2["export_meshopt_extension"], "EXT_meshopt_compression")
+
+    def test_5_3_gltf_uses_renamed_keys(self):
+        """
+        Blender 5.3 renamed three glTF exporter properties: export_image_add_webp ->
+        export_image_add_compressed_images, export_image_webp_fallback ->
+        export_compressed_images_fallback (WebP or KTX2), and at_collection_center ->
+        collection_center_mode. The old names do not exist on 5.3, and the new ones do
+        not exist before 5.3.
+        """
+        old_keys = ("export_image_add_webp", "export_image_webp_fallback", "at_collection_center")
+        new_keys = ("export_image_add_compressed_images", "export_compressed_images_fallback",
+                    "collection_center_mode", "export_pointclouds")
+        for name, preset in self._load_gltf("blender_5_3").items():
+            with self.subTest(preset=name):
+                for key in old_keys:
+                    self.assertNotIn(key, preset)
+                for key in new_keys:
+                    self.assertIn(key, preset)
+                self.assertEqual(preset["collection_center_mode"], "WORLD_ORIGIN")
+        for version_folder in ("blender_4_2", "blender_4_5", "blender_5_0", "blender_5_1", "blender_5_2"):
+            preset = self._load_gltf(version_folder)["Godot-gltf"]
+            with self.subTest(version_folder=version_folder):
+                for key in new_keys:
+                    self.assertNotIn(key, preset)
 
     def test_all_versions_have_same_fbx_preset_names(self):
         """All three version folders must expose the same set of FBX preset names."""
@@ -923,6 +1004,51 @@ class TestVersionSpecificPresetValues(unittest.TestCase):
             "Mutating the presets_fbx dict of one import leaked into a reloaded module.",
         )
         self.assertEqual(set(mod2.presets_fbx.keys()), original_keys)
+
+
+# ---------------------------------------------------------------------------
+# 9. Preset keys exist on the running Blender's export operators
+# ---------------------------------------------------------------------------
+
+class TestPresetKeysMatchRunningBlender(unittest.TestCase):
+    """
+    Every key of the preset set selected for this Blender version must be a property of the matching
+    export operator, and every enum value must be valid. Blender's native preset loader execs the
+    preset file top to bottom and stops at the first unknown property, so a property renamed in a new
+    Blender release silently drops every setting after it. Run the suite on each supported Blender
+    version to cover every preset folder.
+    """
+
+    _OPERATORS = {
+        "fbx": ("export_scene", "fbx"),
+        "gltf": ("export_scene", "gltf"),
+        "usd": ("wm", "usd_export"),
+        "abc": ("wm", "alembic_export"),
+    }
+
+    def test_preset_keys_exist_on_operator(self):
+        import bpy
+        for preset_type, (category, op_name) in self._OPERATORS.items():
+            op = getattr(getattr(bpy.ops, category), op_name)
+            try:
+                rna_props = op.get_rna_type().properties
+            except (KeyError, AttributeError):
+                continue  # exporter not built into this Blender
+            module_path = _pe.get_versioned_module(bpy.app.version, preset_type)
+            data = getattr(importlib.import_module(module_path, package="simple_export.presets_export"),
+                           f"presets_{preset_type}")
+            for preset_name, preset in data.items():
+                for key, value in preset.items():
+                    with self.subTest(preset=preset_name, key=key):
+                        self.assertIn(key, rna_props,
+                                      f"{module_path}/{preset_name}: '{key}' is not a property of "
+                                      f"{category}.{op_name} on Blender {bpy.app.version_string}")
+                        prop = rna_props[key]
+                        if prop.type == 'ENUM' and len(prop.enum_items):
+                            valid = {item.identifier for item in prop.enum_items}
+                            values = value if isinstance(value, (set, list, tuple)) else {value}
+                            for v in values:
+                                self.assertIn(v, valid, f"{module_path}/{preset_name}: {key}={v!r}")
 
 
 # ---------------------------------------------------------------------------

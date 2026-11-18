@@ -16,7 +16,9 @@ def get_blender_version():
 
 def get_versioned_module(version, preset_type):
     major, minor, _ = version
-    if major == 5 and minor >= 2:
+    if major == 5 and minor >= 3:
+        return f".blender_5_3.preset_data_{preset_type}"
+    elif major == 5 and minor >= 2:
         return f".blender_5_2.preset_data_{preset_type}"
     elif major == 5 and minor >= 1:
         return f".blender_5_1.preset_data_{preset_type}"
@@ -26,6 +28,14 @@ def get_versioned_module(version, preset_type):
         return f".blender_4_5.preset_data_{preset_type}"
     else:
         return f".blender_4_2.preset_data_{preset_type}"
+
+
+def export_preset_file_content(preset_data):
+    """Return the text of a Blender operator preset file that sets every value of ``preset_data``."""
+    lines = ["import bpy\n\n", "op = bpy.context.active_operator\n\n"]
+    for key, value in preset_data.items():
+        lines.append(f"op.{key} = {repr(value) if isinstance(value, str) else value}\n")
+    return "".join(lines)
 
 
 def save_export_presets(preset_name, preset_folder, preset_data):
@@ -52,15 +62,7 @@ def save_export_presets(preset_name, preset_folder, preset_data):
 
     try:
         with open(preset_file_path, 'w', encoding='utf-8') as preset_file:
-            preset_file.write("import bpy\n\n")
-            preset_file.write("op = bpy.context.active_operator\n\n")
-
-            for key, value in preset_data.items():
-                if isinstance(value, str):
-                    preset_file.write(f"op.{key} = {repr(value)}\n")
-                else:
-                    preset_file.write(f"op.{key} = {value}\n")
-
+            preset_file.write(export_preset_file_content(preset_data))
     except IOError:
         pass  # Handle file write errors silently
 
@@ -85,12 +87,28 @@ def get_abc_presets_folder():
     return export_format.preset_folder
 
 
-def create_export_preset_files(preset_data, preset_folder, saved_preset_files):
+def _file_differs(path, content):
+    try:
+        with open(path, 'r', encoding='utf-8') as preset_file:
+            return preset_file.read() != content
+    except (IOError, UnicodeDecodeError):
+        return True
+
+
+def create_export_preset_files(preset_data, preset_folder, saved_preset_files=None):
+    """Write the built-in presets, and rewrite any whose file differs from the addon's data.
+
+    Built-in presets belong to the addon, so their files are kept current: a new addon version or Blender version
+    can change their values or option names, and a preset folder copied from an older Blender version can hold
+    options the running version doesn't have. Presets with other names (the user's own) are never touched.
+    ``saved_preset_files`` is unused and kept for compatibility.
+    """
     if not preset_folder or not os.path.isdir(preset_folder):
         return
 
     for preset_name, preset in preset_data.items():
-        if f"{preset_name}.py" not in saved_preset_files:
+        path = os.path.join(preset_folder, f"{preset_name}.py")
+        if _file_differs(path, export_preset_file_content(preset)):
             save_export_presets(preset_name, preset_folder, preset)
 
 
@@ -109,8 +127,7 @@ def initialize_presets():
             continue
 
         os.makedirs(preset_folder, exist_ok=True)
-        saved_preset_files = os.listdir(preset_folder) if os.path.isdir(preset_folder) else []
-        create_export_preset_files(getattr(presets_module, f"presets_{preset_type}"), preset_folder, saved_preset_files)
+        create_export_preset_files(getattr(presets_module, f"presets_{preset_type}"), preset_folder)
 
 
 def register():
