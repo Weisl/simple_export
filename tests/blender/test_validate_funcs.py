@@ -329,6 +329,52 @@ class TestCheckCollectionWarningsMissingTextures(unittest.TestCase):
             import shutil
             shutil.rmtree(tmpdir, ignore_errors=True)
 
+    def test_linked_image_relative_to_library_not_flagged(self):
+        """A linked image's '//' path is relative to its library .blend, not the open file.
+
+        Regression: gates_barbwire flagged barbwire_cards_razor_*.png from barbwire.blend as missing although the
+        files exist next to the library and end up in the GLB."""
+        import shutil
+        tmpdir = tempfile.mkdtemp()
+        linked_img = None
+        try:
+            lib_dir = os.path.join(tmpdir, "lib")
+            os.makedirs(os.path.join(lib_dir, "tex"))
+            src = bpy.data.images.new("linked_tex_src", width=4, height=4)
+            src.filepath_raw = os.path.join(lib_dir, "tex", "linked_tex.png")
+            src.file_format = 'PNG'
+            src.save()
+            bpy.data.images.remove(src)
+
+            lib_img = bpy.data.images.new("linked_tex.png", width=4, height=4)
+            lib_img.source = 'FILE'
+            lib_img.filepath = "//tex/linked_tex.png"  # relative to the library file
+            lib_path = os.path.join(lib_dir, "texlib.blend")
+            bpy.data.libraries.write(lib_path, {lib_img}, path_remap='NONE', fake_user=True)
+            bpy.data.images.remove(lib_img)
+
+            with bpy.data.libraries.load(lib_path, link=True) as (data_from, data_to):
+                data_to.images = ["linked_tex.png"]
+            linked_img = data_to.images[0]
+            self.assertIsNotNone(linked_img.library)
+
+            for node in self.mat.node_tree.nodes:
+                if node.type == 'TEX_IMAGE':
+                    node.image = linked_img
+                    break
+
+            exporter = _make_exporter_for_format("GLTF")
+            warnings = check_collection_warnings(self.col, exporter)
+            self.assertFalse(
+                any("Missing textures" in w['message'] for w in warnings),
+                f"Linked texture next to its library should not be flagged: {warnings}",
+            )
+        finally:
+            lib = linked_img.library if linked_img else None
+            if lib:
+                bpy.data.libraries.remove(lib)
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
 
 class TestCheckCollectionWarningsMultiple(unittest.TestCase):
     """Multiple independent warnings can be returned simultaneously."""

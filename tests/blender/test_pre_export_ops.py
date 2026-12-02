@@ -359,6 +359,102 @@ class TestNestedSubCollections(_PreExportOpsTestBase):
 
 
 # ---------------------------------------------------------------------------
+# Triangulate must keep shape keys the exporter would write
+# ---------------------------------------------------------------------------
+
+def _add_shape_key(obj, name="Loose", offset=(0.0, 0.0, 0.5)):
+    """Basis + one key that moves vertex 2; returns the expected key coordinates."""
+    obj.shape_key_add(name="Basis", from_mix=False)
+    key = obj.shape_key_add(name=name, from_mix=False)
+    key.data[2].co = (key.data[2].co[0] + offset[0], key.data[2].co[1] + offset[1], key.data[2].co[2] + offset[2])
+    return {i: tuple(p.co) for i, p in enumerate(key.data)}
+
+
+class TestTriangulateKeepsShapeKeys(_PreExportOpsTestBase):
+    """triangulate_before_export used to rebuild every mesh with meshes.new_from_object(), which drops shape keys
+    (Blender #104714), so blendshapes / morph targets silently vanished from every triangulated export. Meshes whose
+    shape keys the exporter would write (no active modifier other than Armature) are now triangulated in place."""
+
+    def _assert_all_tris(self, mesh):
+        self.assertTrue(all(len(p.vertices) == 3 for p in mesh.polygons), "mesh is not fully triangulated")
+
+    def test_shape_keys_survive_triangulation(self):
+        obj = _make_object_in_collection("TriShapeKeys", self.col)
+        expected = _add_shape_key(obj)
+        original_mesh = obj.data
+
+        backup = apply_triangulate_modifiers(self.col)
+        try:
+            self.assertIsNot(obj.data, original_mesh)
+            self._assert_all_tris(obj.data)
+            keys = obj.data.shape_keys
+            self.assertIsNotNone(keys, "shape keys were dropped by the triangulation")
+            self.assertEqual([k.name for k in keys.key_blocks], ["Basis", "Loose"])
+            for i, co in expected.items():
+                for a, b in zip(keys.key_blocks["Loose"].data[i].co, co):
+                    self.assertAlmostEqual(a, b, places=6)
+        finally:
+            remove_triangulate_modifiers(self.col, backup)
+        self.assertIs(obj.data, original_mesh)
+        self.assertEqual(len(original_mesh.shape_keys.key_blocks), 2)
+
+    def test_shape_key_drivers_survive_triangulation(self):
+        obj = _make_object_in_collection("TriShapeKeyDriver", self.col)
+        _add_shape_key(obj)
+        fc = obj.data.shape_keys.driver_add('key_blocks["Loose"].value')
+        fc.driver.expression = "0.25"
+
+        backup = apply_triangulate_modifiers(self.col)
+        try:
+            ad = obj.data.shape_keys.animation_data
+            self.assertIsNotNone(ad, "the triangulated copy lost the shape-key animation data")
+            self.assertEqual([d.data_path for d in ad.drivers], ['key_blocks["Loose"].value'])
+        finally:
+            remove_triangulate_modifiers(self.col, backup)
+
+    def test_shape_keys_survive_with_armature_modifier(self):
+        obj = _make_object_in_collection("TriShapeKeyArmature", self.col)
+        _add_shape_key(obj)
+        arm = bpy.data.objects.new("TriShapeKeyArmature_rig", bpy.data.armatures.new("TriShapeKeyArmature_rig"))
+        self.col.objects.link(arm)
+        mod = obj.modifiers.new("Armature", 'ARMATURE')
+        mod.object = arm
+        try:
+            backup = apply_triangulate_modifiers(self.col)
+            try:
+                self.assertIsNotNone(obj.data.shape_keys)
+                self._assert_all_tris(obj.data)
+                self.assertTrue(mod.show_viewport and mod.show_render, "Armature modifier must stay active")
+            finally:
+                remove_triangulate_modifiers(self.col, backup)
+        finally:
+            bpy.data.objects.remove(arm)
+
+    def test_other_active_modifier_keeps_previous_bake(self):
+        # With a non-Armature modifier active the exporters evaluate the mesh and cannot write shape keys anyway,
+        # so the modifier stack is baked as before (triangulated, keys gone).
+        obj = _make_object_in_collection("TriShapeKeyMod", self.col)
+        _add_shape_key(obj)
+        obj.modifiers.new("Displace", 'DISPLACE')
+        backup = apply_triangulate_modifiers(self.col)
+        try:
+            self._assert_all_tris(obj.data)
+            self.assertIsNone(obj.data.shape_keys)
+        finally:
+            remove_triangulate_modifiers(self.col, backup)
+
+    def test_shape_key_cycle_leaves_no_leaked_mesh(self):
+        obj = _make_object_in_collection("TriShapeKeyLeak", self.col)
+        _add_shape_key(obj)
+        meshes_before = len(bpy.data.meshes)
+
+        backup = apply_triangulate_modifiers(self.col)
+        remove_triangulate_modifiers(self.col, backup)
+
+        self.assertEqual(len(bpy.data.meshes), meshes_before)
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 

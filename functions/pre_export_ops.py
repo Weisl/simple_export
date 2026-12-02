@@ -1,10 +1,41 @@
 from mathutils import Matrix, Euler
+import bmesh
 import bpy
 
 TRIANGULATE_MOD_NAME = "_SimpleExport_Triangulate"
 
 
 # --- Triangulate ---
+
+def _keeps_shape_keys(obj):
+    """True if the exporter would export this mesh's shape keys, so triangulation must keep them.
+
+    Blender's exporters only write shape keys from the original mesh data: as soon as a modifier other than an
+    Armature is active, they evaluate the object, and an evaluated mesh has no shape keys. This is the condition the
+    FBX exporter itself uses (io_scene_fbx ``do_evaluate``). When it holds, baking triangulation through
+    ``new_from_object`` would silently drop the keys (Blender #104714), so the mesh is triangulated in place instead.
+    """
+    keys = obj.data.shape_keys
+    if not keys or len(keys.key_blocks) < 2:
+        return False
+    return not any(m.type != 'ARMATURE' and (m.show_render or m.show_viewport) for m in obj.modifiers)
+
+
+def _triangulate_mesh_copy_keep_shape_keys(obj):
+    """Copy of obj.data triangulated with bmesh. The copy keeps shape keys, and bmesh carries every shape-key layer
+    through the triangulation (it adds no vertices), so key positions are unchanged. The quad method matches the
+    Triangulate modifier's default (Shortest Diagonal)."""
+    mesh = obj.data.copy()
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(mesh)
+        bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method='SHORT_EDGE', ngon_method='BEAUTY')
+        bm.to_mesh(mesh)
+    finally:
+        bm.free()
+    mesh.update()
+    return mesh
+
 
 def apply_triangulate_modifiers(collection):
     """Bake triangulation into mesh data before export (non-destructive).
@@ -21,6 +52,11 @@ def apply_triangulate_modifiers(collection):
     extremities (fingers) that are typically posed far from rest, while
     barely noticeable on bones close to rest (torso/spine).
 
+    Meshes whose shape keys the exporter would write (shape keys and no active
+    modifier other than Armature, see _keeps_shape_keys) are triangulated on a
+    copy of their own data instead, so the shape keys survive; their modifiers
+    stay as they are.
+
     Returns a backup dict {obj.as_pointer(): (original_mesh, suppressed)} so the
     caller can restore with remove_triangulate_modifiers. Keyed by pointer (not
     obj.name) because names are mutable and can change between apply and restore.
@@ -29,6 +65,12 @@ def apply_triangulate_modifiers(collection):
     depsgraph = bpy.context.evaluated_depsgraph_get()
     for obj in collection.all_objects:
         if obj.type != 'MESH':
+            continue
+
+        if _keeps_shape_keys(obj):
+            triangulated_mesh = _triangulate_mesh_copy_keep_shape_keys(obj)
+            backup[obj.as_pointer()] = (obj.data, {})
+            obj.data = triangulated_mesh
             continue
 
         # Temporarily hide armature modifiers for the bake only, so

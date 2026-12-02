@@ -279,6 +279,50 @@ def check_collection_name_invalid_characters(collection):
     return _issue('invalid_characters_in_name', collection, None, 'WARNING', message)
 
 
+def _animated_without_own_action(obj):
+    """True if obj moves through drivers or constraints (object, pose bones or shape keys) but has no action of its
+    own - the kind of animation a per-action FBX take cannot carry."""
+    ad = obj.animation_data
+    if ad is not None and ad.action is not None:
+        return False
+    if ad is not None and len(ad.drivers):
+        return True
+    if len(obj.constraints):
+        return True
+    if obj.type == 'ARMATURE' and obj.pose and any(len(pb.constraints) for pb in obj.pose.bones):
+        return True
+    keys = getattr(obj.data, 'shape_keys', None) if obj.type == 'MESH' else None
+    kad = keys.animation_data if keys is not None else None
+    return bool(kad is not None and kad.action is None and len(kad.drivers))
+
+
+def check_fbx_all_actions_drops_driven_animation(collection, exporter):
+    """Flag an FBX exporter that bakes with 'All Actions' while the collection is animated by drivers / constraints.
+
+    With bake_anim_use_all_actions Blender's FBX exporter writes one take per action, each containing only the
+    action's owner, and no scene-wide take (io_scene_fbx: the global stack is skipped when all actions is on). Objects
+    driven by drivers or constraints instead of an action of their own are exported static - a driver-rigged machine
+    comes out frozen without any error. The UE / Unity animation presets use All Actions (right for characters with
+    several actions), so this is the case to warn about."""
+    from ..core.export_formats import ExportFormats
+
+    props = exporter.export_properties
+    if ExportFormats.get_key_from_op_type(str(type(props))) != 'FBX':
+        return None
+    if not (getattr(props, 'bake_anim', False) and getattr(props, 'bake_anim_use_all_actions', False)):
+        return None
+    driven = [obj.name for obj in collection.all_objects if _animated_without_own_action(obj)]
+    if not driven:
+        return None
+    preview = ', '.join(f"'{n}'" for n in driven[:3])
+    extra = f" (+{len(driven) - 3} more)" if len(driven) > 3 else ""
+    return _issue('fbx_all_actions_drops_driven_animation', collection, None, 'WARNING',
+                  f"{len(driven)} object(s) are animated by drivers or constraints, not by an action of their own: "
+                  f"{preview}{extra}. With 'All Actions' on, the FBX exporter writes one take per action and no "
+                  f"scene take, so this animation is not exported. Turn off 'All Actions' (Bake Animation) to export "
+                  f"one baked take of the scene.")
+
+
 def check_missing_textures(collection, exporter):
     """Flag missing (non-packed, file-sourced) image textures - only relevant
     for GLTF/USD, which embed/reference them."""

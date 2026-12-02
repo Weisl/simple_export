@@ -35,7 +35,8 @@ def _get_missing_textures(collection):
                 seen.add(img.name)
                 if img.packed_file or img.source != 'FILE' or not img.filepath:
                     continue
-                if not os.path.exists(bpy.path.abspath(img.filepath)):
+                # A linked image's relative path is relative to its library .blend, not the open file.
+                if not os.path.exists(bpy.path.abspath(img.filepath, library=img.library)):
                     missing.append(img.name)
     return missing
 
@@ -57,6 +58,7 @@ def check_collection_warnings(collection, exporter):
         check_all_objects_hidden_from_render,
         check_no_mesh_objects,
         check_missing_textures,
+        check_fbx_all_actions_drops_driven_animation,
     )
 
     issues = []
@@ -70,9 +72,10 @@ def check_collection_warnings(collection, exporter):
         if issue:
             issues.append(issue)
 
-    issue = check_missing_textures(collection, exporter)
-    if issue:
-        issues.append(issue)
+    for check in (check_missing_textures, check_fbx_all_actions_drops_driven_animation):
+        issue = check(collection, exporter)
+        if issue:
+            issues.append(issue)
 
     return [
         {

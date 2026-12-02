@@ -689,6 +689,73 @@ class TestCheckMissingTextures(unittest.TestCase):
         self.assertIsNone(issue)
 
 
+class TestCheckFbxAllActionsDropsDrivenAnimation(unittest.TestCase):
+    """FBX 'All Actions' writes one take per action and no scene take: driver / constraint animation is lost."""
+
+    def setUp(self):
+        self.col = _h.make_collection("AllActions_Test")
+        self.obj = _make_triangle_object(self.col, "DrivenGear")
+        self.actions = []
+
+    def tearDown(self):
+        for a in self.actions:
+            bpy.data.actions.remove(a)
+        _remove_object(self.obj)
+        _h.remove_collection(self.col)
+
+    def _fbx(self, bake_anim=True, all_actions=True):
+        exporter = _make_exporter_for_format("FBX")
+        exporter.export_properties.bake_anim = bake_anim
+        exporter.export_properties.bake_anim_use_all_actions = all_actions
+        return exporter
+
+    def _drive(self):
+        self.obj.driver_add("rotation_euler", 2).driver.expression = "frame * 0.1"
+
+    def test_driven_object_flagged(self):
+        self._drive()
+        issue = _checks.check_fbx_all_actions_drops_driven_animation(self.col, self._fbx())
+        self.assertIsNotNone(issue)
+        self.assertEqual(issue.severity, 'WARNING')
+        self.assertIn("DrivenGear", issue.message)
+
+    def test_constraint_flagged(self):
+        self.obj.constraints.new('COPY_LOCATION')
+        self.assertIsNotNone(_checks.check_fbx_all_actions_drops_driven_animation(self.col, self._fbx()))
+
+    def test_driven_shape_key_flagged(self):
+        self.obj.shape_key_add(name="Basis")
+        self.obj.shape_key_add(name="Open")
+        self.obj.data.shape_keys.driver_add('key_blocks["Open"].value').driver.expression = "0.5"
+        self.assertIsNotNone(_checks.check_fbx_all_actions_drops_driven_animation(self.col, self._fbx()))
+
+    def test_object_with_own_action_not_flagged(self):
+        self.obj.animation_data_create()
+        act = bpy.data.actions.new("DrivenGear_Action")
+        self.actions.append(act)
+        self.obj.animation_data.action = act
+        self._drive()
+        self.assertIsNone(_checks.check_fbx_all_actions_drops_driven_animation(self.col, self._fbx()))
+
+    def test_not_flagged_without_all_actions(self):
+        self._drive()
+        self.assertIsNone(_checks.check_fbx_all_actions_drops_driven_animation(self.col, self._fbx(all_actions=False)))
+
+    def test_not_flagged_without_bake(self):
+        self._drive()
+        self.assertIsNone(_checks.check_fbx_all_actions_drops_driven_animation(self.col, self._fbx(bake_anim=False)))
+
+    def test_not_checked_for_gltf(self):
+        self._drive()
+        exporter = _make_exporter_for_format("GLTF")
+        exporter.export_properties.bake_anim = True
+        exporter.export_properties.bake_anim_use_all_actions = True
+        self.assertIsNone(_checks.check_fbx_all_actions_drops_driven_animation(self.col, exporter))
+
+    def test_unanimated_collection_not_flagged(self):
+        self.assertIsNone(_checks.check_fbx_all_actions_drops_driven_animation(self.col, self._fbx()))
+
+
 # ---------------------------------------------------------------------------
 # collect_validation_issues aggregation tests
 # ---------------------------------------------------------------------------
